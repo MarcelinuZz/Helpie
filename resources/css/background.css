@@ -1,0 +1,117 @@
+.site-art {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.site-art > span, .site-art::before, .site-art::after { position: absolute; }
+
+.art-sand-left {
+    width: clamp(185px, 28vw, 445px);
+    height: clamp(310px, 45vw, 570px);
+    left: max(-19vw, -300px);
+    bottom: -18%;
+    border-radius: 50% 46% 39% 54% / 53% 43% 56% 43%;
+    background: #eee6d9;
+    transform: rotate(24deg);
+}
+
+.art-sand-right {
+    width: clamp(215px, 37vw, 595px);
+    height: clamp(390px, 47vw, 640px);
+    right: max(-17vw, -255px);
+    top: -15%;
+    border-radius: 45% 52% 43% 39% / 42% 48% 52% 56%;
+    background: #f3e9d8;
+}
+
+.art-mint-left {
+    width: clamp(112px, 16vw, 225px);
+    height: clamp(130px, 18vw, 246px);
+    left: max(-10vw, -132px);
+    top: 11%;
+    border-radius: 51% 38% 52% 42% / 53% 42% 57% 44%;
+    background: #b9e3cf;
+    transform: rotate(-17deg);
+}
+
+.art-apricot-right {
+    width: clamp(130px, 23vw, 357px);
+    height: clamp(180px, 22vw, 348px);
+    right: max(-10vw, -142px);
+    top: 12%;
+    border-radius: 58% 38% 49% 40% / 55% 42% 54% 43%;
+    background: #ffd0a9;
+    transform: rotate(23deg);
+}
+
+.art-gold-left {
+    width: clamp(100px, 14vw, 220px);
+    height: clamp(130px, 16vw, 252px);
+    left: max(-8vw, -98px);
+    bottom: 1%;
+    border-radius: 43% 61% 47% 53% / 53% 51% 58% 43%;
+    background: #f9d98e;
+    transform: rotate(-18deg);
+}
+
+.art-mint-right {
+    width: clamp(155px, 23vw, 335px);
+    height: clamp(175px, 25vw, 355px);
+    right: max(-11vw, -150px);
+    bottom: -13%;
+    border-radius: 54% 43% 52% 38% / 48% 51% 42% 55%;
+    background: #c6e8d6;
+    transform: rotate(-23deg);
+}
+
+.site-art::before, .site-art::after {
+    content: '';
+    width: clamp(170px, 27vw, 380px);
+    height: clamp(220px, 27vw, 420px);
+    border: 1px solid rgb(23 99 78 / .25);
+}
+.site-art::before {
+    left: max(-18vw, -250px);
+    bottom: 8%;
+    border-radius: 48% 62% 52% 39% / 60% 45% 59% 38%;
+    transform: rotate(37deg);
+}
+.site-art::after {
+    right: max(-12vw, -175px);
+    top: 8%;
+    border-radius: 54% 42% 58% 49% / 51% 62% 36% 47%;
+    transform: rotate(-36deg);
+}
+
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+    .art-sand-right {
+        clip-path: shape(from 21% 0, line to 100% 0, line to 100% 100%,
+            curve to 32% 95% with 68% 100% / 48% 100%,
+            curve to 51% 77% with 14% 86% / 43% 83%,
+            curve to 31% 62% with 68% 58% / 40% 62%,
+            curve to 21% 0 with 1% 55% / 1% 23%, close);
+    }
+    .art-sand-left {
+        clip-path: shape(from 17% 14%,
+            curve to 82% 18% with 36% -4% / 65% -1%,
+            curve to 64% 46% with 100% 40% / 74% 39%,
+            curve to 86% 67% with 50% 57% / 53% 62%,
+            curve to 91% 100% with 104% 71% / 106% 92%,
+            line to 0 100%, curve to 17% 14% with 1% 71% / -2% 33%, close);
+    }
+}
+
+@media (max-width: 730px) {
+    .site-art { opacity: .65; }
+    .art-mint-left { left: -90px; }
+    .art-sand-left { left: -130px; }
+    .art-sand-right { right: -145px; }
+    .art-apricot-right { right: -92px; }
+    .art-gold-left { left: -72px; }
+    .art-mint-right { right: -100px; }
+    .site-art::before { left: -145px; }
+    .site-art::after { right: -115px; }
+}
