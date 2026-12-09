@@ -1,10 +1,11 @@
 import { currentPosition } from './location';
+import { observeListingOutlines } from './listing-outlines';
 
 export function initializeDirectory(form) {
     const directory = form.closest('.discover');
     const results = directory.querySelector('[data-directory-results]');
+    const refreshOutlines = observeListingOutlines(results);
     const total = directory.querySelector('[data-directory-total]');
-    const clearLink = directory.querySelector('.filter-status [data-clear-directory]');
     const updateError = directory.querySelector('[data-directory-error]');
     const locationFeedback = directory.querySelector('[data-nearby-feedback]');
     const nearby = form.querySelector('[data-nearby]');
@@ -24,7 +25,6 @@ export function initializeDirectory(form) {
             if (value) url.searchParams.set(name, value);
         }
 
-        clearLink.hidden = !url.search;
         updateError.textContent = '';
         results.setAttribute('aria-busy', 'true');
         if (delay) updateTimer = setTimeout(() => loadResults(url), delay);
@@ -45,6 +45,7 @@ export function initializeDirectory(form) {
             const data = await response.json();
             if (request.signal.aborted) return;
             results.innerHTML = data.html;
+            refreshOutlines();
             total.textContent = data.total + (data.total === 1 ? ' place found' : ' places found');
             window.history.replaceState(window.history.state, '', url);
         } catch (error) {
@@ -74,20 +75,6 @@ export function initializeDirectory(form) {
     form.addEventListener('submit', event => {
         event.preventDefault();
         updateFilters();
-    });
-
-    directory.addEventListener('click', event => {
-        if (!event.target.closest('[data-clear-directory]') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-
-        event.preventDefault();
-        locationRequest++;
-        nearby.removeAttribute('aria-busy');
-        locationFeedback.textContent = '';
-        setNearest();
-        search.value = '';
-        province.value = '';
-        province.dispatchEvent(new Event('change'));
-        search.focus({ preventScroll: true });
     });
 
     nearby.addEventListener('click', async () => {

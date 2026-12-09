@@ -15,6 +15,6 @@
             <i class="bi bi-geo-alt" aria-hidden="true"></i> {{ $approximate ? 'Approximate area' : 'Open map' }}
             <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
         </a>
-        <a class="listing-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
     </div>
+    <a class="listing-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 </div>

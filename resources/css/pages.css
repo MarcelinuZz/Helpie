@@ -57,33 +57,65 @@
 .filters .nearby-button.button[aria-busy=true] { background: var(--mint); }
 .filter-status { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: .85rem; }
 .filter-status span:empty { display: none; }
-.filter-status a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: var(--green-hover); text-decoration: underline; text-underline-offset: 3px; }
 
-.place-list { row-gap: clamp(16px, 2.1vw, 30px); }
+.place-list { row-gap: clamp(16px, 2.1vw, 30px); overflow-x: clip; }
 .place-listing {
     --listing-fill: #e7f2e4;
+    --listing-outline-color: #79a88c;
     --photo-width: min(35%, 770px);
-    --map-width: clamp(158px, 17vw, 350px);
+    --map-width: calc(var(--photo-width) * .5);
     --curve-depth: clamp(32px, 3.7vw, 62px);
-    --map-rise: clamp(16px, 2.2vw, 35px);
-    display: grid;
+    position: relative;
+    isolation: isolate;
     grid-column: viewport-start / viewport-end;
+}
+.place-listing-content {
+    display: grid;
     grid-template-columns: var(--photo-width) minmax(0, 1fr) var(--map-width);
     grid-template-areas: 'photo details map';
     min-height: 300px;
     overflow: hidden;
-    background: var(--listing-fill);
+    background-color: var(--listing-fill);
 }
 .place-listing:nth-child(even) {
     --listing-fill: #fff0ce;
+    --listing-outline-color: #c49847;
+}
+.place-listing:nth-child(3n) {
+    --listing-fill: #fae7d6;
+    --listing-outline-color: #cf8b70;
+}
+.place-listing:nth-child(even) .place-listing-content {
     grid-template-columns: var(--map-width) minmax(0, 1fr) var(--photo-width);
     grid-template-areas: 'map details photo';
 }
-.place-listing:nth-child(3n) { --listing-fill: #fae7d6; }
 .place-image { grid-area: photo; position: relative; overflow: hidden; background: #d5dfca; }
 .place-image > img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.listing-outline { display: none; }
+@media (hover: hover) and (pointer: fine) {
+    .listing-outline {
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        display: block;
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        fill: none;
+        stroke: var(--listing-outline-color);
+        stroke-width: 2.5px;
+        stroke-dasharray: 6 7;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms var(--ease);
+    }
+    .place-listing:hover .listing-outline { opacity: 1; }
+}
 .listing-gallery-controls {
     position: absolute;
+    z-index: 1;
     bottom: 18px;
     left: 0;
     right: 0;
@@ -123,7 +155,7 @@
     grid-area: map;
     position: relative;
     isolation: isolate;
-    min-height: 160px;
+    min-height: 184px;
     background: #cfdfd1;
     overflow: hidden;
 }
@@ -148,12 +180,9 @@
 .listing-map-caption {
     position: absolute;
     inset-inline: 6px;
-    bottom: calc(var(--curve-depth) + 6px);
+    bottom: 29px;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
     justify-content: center;
-    gap: 4px;
 }
 .listing-map-link, .listing-map-credit { background: #fffdf6; color: var(--green-hover); }
 .listing-map-link {
@@ -167,55 +196,52 @@
     font-size: .79rem;
     font-weight: 730;
 }
-.listing-map-credit { padding: 1px 4px; border-radius: 4px; white-space: nowrap; font-size: .62rem; }
-.listing-map-caption a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.listing-map-credit {
+    position: absolute;
+    inset-inline-end: 8px;
+    bottom: 6px;
+    padding: 2px 5px;
+    border-radius: 5px;
+    font-size: .74rem;
+    line-height: 1.2;
+}
+.place-listing:nth-child(even) .listing-map-credit { inset-inline: 8px auto; }
+.listing-map a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .directory-results > .sample-listing-note { grid-column: content-start / content-end; margin: 14px 0 0; font-size: .82rem; }
 
 @supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
-    @media (min-width: 851px) {
-        .place-listing {
-            --curve-crest: calc(var(--photo-width) * .57);
-            --curve-join: calc(var(--photo-width) * 1.23);
-            --curve-shoulder: var(--photo-width);
-            --map-join: calc(100% - var(--map-width) - 10px);
-            --map-shoulder: calc(100% - var(--map-width) * .64);
-            --map-edge-depth: calc(var(--curve-depth) - var(--map-rise));
+    @media (min-width: 731px) {
+        .place-listing-content {
+            --photo-crest: calc(var(--photo-width) * .57);
+            --photo-join: calc(var(--photo-width) * 1.23);
+            --bottom-join: calc(100% - var(--curve-depth));
             clip-path: shape(from 0 18px,
-                curve to var(--curve-crest) 0 with calc(var(--curve-crest) * .24) 5px / calc(var(--curve-crest) * .6) 0,
-                curve to var(--curve-join) var(--curve-depth) with var(--curve-shoulder) 0 / var(--curve-shoulder) var(--curve-depth),
-                hline to var(--map-join),
-                curve to 100% var(--map-edge-depth) with var(--map-shoulder) var(--curve-depth) / var(--map-shoulder) var(--map-edge-depth),
-                vline to calc(100% - var(--map-edge-depth)),
-                curve to var(--map-join) calc(100% - var(--curve-depth)) with var(--map-shoulder) calc(100% - var(--map-edge-depth)) / var(--map-shoulder) calc(100% - var(--curve-depth)),
-                hline to var(--curve-join),
-                curve to var(--curve-crest) 100% with var(--curve-shoulder) calc(100% - var(--curve-depth)) / var(--curve-shoulder) 100%,
-                curve to 0 calc(100% - 18px) with calc(var(--curve-crest) * .6) 100% / calc(var(--curve-crest) * .24) calc(100% - 5px), close);
+                curve to var(--photo-crest) 0 with calc(var(--photo-crest) * .24) 5px / calc(var(--photo-crest) * .6) 0,
+                curve to var(--photo-join) var(--curve-depth) with var(--photo-width) 0 / var(--photo-width) var(--curve-depth),
+                hline to 100%, vline to var(--bottom-join), hline to var(--photo-join),
+                curve to var(--photo-crest) 100% with var(--photo-width) var(--bottom-join) / var(--photo-width) 100%,
+                curve to 0 calc(100% - 18px) with calc(var(--photo-crest) * .6) 100% / calc(var(--photo-crest) * .24) calc(100% - 5px), close);
         }
-        .place-listing:nth-child(even) {
-            --curve-crest: calc(100% - var(--photo-width) * .57);
-            --curve-join: calc(100% - var(--photo-width) * 1.23);
-            --curve-shoulder: calc(100% - var(--photo-width));
-            --map-join: calc(var(--map-width) + 10px);
-            --map-shoulder: calc(var(--map-width) * .64);
-            clip-path: shape(from 0 var(--map-edge-depth),
-                curve to var(--map-join) var(--curve-depth) with var(--map-shoulder) var(--map-edge-depth) / var(--map-shoulder) var(--curve-depth),
-                hline to var(--curve-join),
-                curve to var(--curve-crest) 0 with var(--curve-shoulder) var(--curve-depth) / var(--curve-shoulder) 0,
-                curve to 100% 18px with calc(100% - var(--photo-width) * .34) 0 / calc(100% - var(--photo-width) * .14) 5px,
+        .place-listing:nth-child(even) .place-listing-content {
+            --photo-shoulder: calc(100% - var(--photo-width));
+            clip-path: shape(from 0 var(--curve-depth), hline to calc(100% - var(--photo-join)),
+                curve to calc(100% - var(--photo-crest)) 0 with var(--photo-shoulder) var(--curve-depth) / var(--photo-shoulder) 0,
+                curve to 100% 18px with calc(100% - var(--photo-crest) * .6) 0 / calc(100% - var(--photo-crest) * .24) 5px,
                 vline to calc(100% - 18px),
-                curve to var(--curve-crest) 100% with calc(100% - var(--photo-width) * .14) calc(100% - 5px) / calc(100% - var(--photo-width) * .34) 100%,
-                curve to var(--curve-join) calc(100% - var(--curve-depth)) with var(--curve-shoulder) 100% / var(--curve-shoulder) calc(100% - var(--curve-depth)),
-                hline to var(--map-join),
-                curve to 0 calc(100% - var(--map-edge-depth)) with var(--map-shoulder) calc(100% - var(--curve-depth)) / var(--map-shoulder) calc(100% - var(--map-edge-depth)), close);
+                curve to calc(100% - var(--photo-crest)) 100%
+                    with calc(100% - var(--photo-crest) * .24) calc(100% - 5px) / calc(100% - var(--photo-crest) * .6) 100%,
+                curve to calc(100% - var(--photo-join)) var(--bottom-join) with var(--photo-shoulder) 100% / var(--photo-shoulder) var(--bottom-join),
+                hline to 0, close);
         }
         .place-listing .place-body { padding-block: calc(var(--curve-depth) + 18px); }
+        .listing-map { margin-block: var(--curve-depth); }
     }
     @media (max-width: 730px) {
-        .place-listing {
+        .place-listing-content {
             clip-path: shape(from 0 16px, curve to 100% 22px with 26% 0 / 69% -8px,
                 vline to 100%, hline to 0, close);
         }
-        .place-listing:nth-child(even) {
+        .place-listing:nth-child(even) .place-listing-content {
             clip-path: shape(from 0 22px, curve to 100% 16px with 31% -8px / 74% 0,
                 vline to 100%, hline to 0, close);
         }
@@ -365,7 +391,10 @@ a.day:hover { background: var(--sand); color: var(--ink); }
     .hero { min-height: 310px; }
     .hero-copy { padding-left: 22px; }
     .hero-copy p { margin: 13px 0 16px; font-size: .93rem; }
-    .listing-map-caption { bottom: 8px; }
+}
+@media (min-width: 731px) and (max-width: 900px) {
+    .listing-map-link { gap: 4px; padding-inline: 5px; font-size: .75rem; }
+    .listing-map-link .bi-geo-alt { display: none; }
 }
 @media (max-width: 730px) {
     .shell.home-page { --home-gutter: 15px; padding-top: 18px; }
@@ -379,7 +408,7 @@ a.day:hover { background: var(--sand); color: var(--ink); }
     }
     .filters .filter-field :is(input, select) { font-size: 16px; }
     .filters .nearby-button.button { padding-inline: 8px; }
-    .place-listing, .place-listing:nth-child(even) { min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'photo' 'details' 'map'; }
+    .place-listing-content, .place-listing:nth-child(even) .place-listing-content { min-height: 0; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'photo' 'details' 'map'; }
     .place-image {
         aspect-ratio: 1.8;
         clip-path: shape(from 0 0, hline to 100%, vline to calc(100% - 26px),
@@ -391,8 +420,8 @@ a.day:hover { background: var(--sand); color: var(--ink); }
     }
     .place-body { padding-top: 11px; }
     .listing-gallery-controls { bottom: 30px; }
-    .listing-map { width: min(88%, 410px); justify-self: end; border-start-start-radius: 35% 42%; min-height: 146px; }
-    .place-listing:nth-child(even) .listing-map { justify-self: start; border-start-start-radius: 0; border-start-end-radius: 35% 42%; }
+    .listing-map { width: min(88%, 410px); justify-self: end; }
+    .place-listing:nth-child(even) .listing-map { justify-self: start; }
     .place-owner-grid, .calendar-shell, .profile-shell { grid-template-columns: minmax(0, 1fr); }
     .chat-shell { grid-template-columns: minmax(0, 1fr); min-height: 300px; }
     .chat-rail { border: 0; }

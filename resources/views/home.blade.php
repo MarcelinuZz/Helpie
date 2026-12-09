@@ -55,9 +55,6 @@
             <div class="filter-status">
                 <span role="status" data-nearby-feedback></span>
                 <span role="status" data-directory-error></span>
-                <a href="{{ route('home') }}#discover" data-clear-directory @if (!$nearest && empty($filters['province']) && ($filters['q'] ?? '') === '') hidden @endif>
-                    Clear filters <i class="bi bi-x" aria-hidden="true"></i>
-                </a>
             </div>
         </div>
 
