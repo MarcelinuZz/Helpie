@@ -42,6 +42,7 @@
             data-port="{{ config('broadcasting.connections.reverb.options.port') }}"
             data-tls="{{ config('broadcasting.connections.reverb.options.useTLS') ? '1' : '0' }}"
             data-auth-url="{{ url('/broadcasting/auth') }}"
+            data-unread-url="{{ route('chat.unread') }}"
             data-chat-root="{{ url('/chat') }}"
             data-ice="{{ json_encode(config('helpie.ice_servers')) }}"></div>
         @if (request()->routeIs('chat.index', 'chat.show'))

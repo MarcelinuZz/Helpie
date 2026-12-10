@@ -73,6 +73,35 @@ class HelpieWorkflowTest extends TestCase
         $this->assertTrue(Hash::check('example-password', $user->password));
     }
 
+    public function test_live_search_matches_word_starts_and_prioritizes_place_names(): void
+    {
+        $this->withoutVite();
+        $details = [
+            'category' => 'Community pantry', 'phone' => '081200000000',
+            'description' => 'A food donation program.', 'latitude' => -6.17, 'longitude' => 106.77,
+            'province' => '31', 'city' => '31.72', 'area' => 'Cilincing', 'address' => 'Cilincing',
+        ];
+
+        foreach ([
+            ['name' => 'Harbor Steps Meal Table', 'needs' => 'Rice and vegetables'],
+            ['name' => 'Alam Sutera Care Corner', 'needs' => 'Shelf-stable groceries', 'province' => '36', 'city' => '36.74'],
+            ['name' => 'Community Kitchen', 'needs' => 'A table and chairs'],
+        ] as $listing) {
+            $place = User::factory()->create()->place()->create($listing + $details);
+            $place->forceFill(['status' => 'approved', 'approved_at' => now()])->save();
+        }
+
+        $response = $this->getJson(route('home', ['q' => 'TABle']))->assertOk()->assertJsonPath('total', 2);
+        $html = $response->json('html');
+        $this->assertStringNotContainsString('Alam Sutera Care Corner', $html);
+        $this->assertLessThan(strpos($html, 'Community Kitchen'), strpos($html, 'Harbor Steps Meal Table'));
+
+        $this->getJson(route('home', ['q' => 'harb table', 'province' => '31', 'city' => '31.72']))
+            ->assertOk()->assertJsonPath('total', 1);
+        $this->getJson(route('home', ['q' => 'table', 'province' => '36']))
+            ->assertOk()->assertJsonPath('total', 0);
+    }
+
     public function test_local_registration_shows_the_generated_code_for_the_requesting_session(): void
     {
         $this->withoutVite();
@@ -202,5 +231,47 @@ class HelpieWorkflowTest extends TestCase
         $this->actingAs($other)->patch(route('appointments.complete', $appointment))->assertForbidden();
         $this->actingAs($donor)->patch(route('appointments.complete', $appointment))->assertRedirect();
         $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'done']);
+    }
+
+    public function test_unread_badges_count_only_incoming_messages_and_clear_through_the_read_message(): void
+    {
+        $this->withoutVite();
+        config(['broadcasting.default' => 'null']);
+        $owner = User::factory()->create();
+        $donor = User::factory()->create();
+        $otherDonor = User::factory()->create();
+        $place = $owner->place()->create([
+            'name' => 'Community Pantry', 'category' => 'Community pantry', 'phone' => '081200000000',
+            'description' => 'A food donation program.', 'needs' => 'Rice',
+            'province' => '31', 'city' => '31.72', 'address' => 'Cilincing',
+            'latitude' => -6.17, 'longitude' => 106.77,
+        ]);
+        $chat = $place->startConversation($donor);
+        $otherChat = $place->startConversation($otherDonor);
+        $first = $chat->messages()->create(['user_id' => $donor->id, 'body' => 'First']);
+        $second = $chat->messages()->create(['user_id' => $donor->id, 'body' => 'Second']);
+        $reply = $chat->messages()->create(['user_id' => $owner->id, 'body' => 'Reply']);
+        $otherMessage = $otherChat->messages()->create(['user_id' => $otherDonor->id, 'body' => 'Different chat']);
+
+        $this->actingAs($otherDonor)->patchJson(route('chat.read', $chat), ['through' => $first->id])->assertForbidden();
+        $this->getJson(route('chat.unread'))->assertOk()->assertJsonPath('total', 0);
+
+        $this->actingAs($owner)->get(route('chat.index'))->assertOk()
+            ->assertSeeText('3 unread messages')->assertSeeText('2 unread messages');
+        $this->getJson(route('chat.unread', ['sidebar' => 1]))->assertOk()->assertJsonPath('total', 3)
+            ->assertJsonPath('threads', fn ($html) => str_contains($html, '2 unread messages'));
+        $this->patchJson(route('chat.read', $chat), ['through' => $otherMessage->id])->assertUnprocessable();
+
+        $this->patchJson(route('chat.read', $chat), ['through' => $first->id])->assertNoContent();
+        $this->patchJson(route('chat.read', $chat), ['through' => $first->id])->assertNoContent();
+        $this->assertNotNull($first->fresh()->read_at);
+        $this->assertNull($second->fresh()->read_at);
+        $this->getJson(route('chat.unread'))->assertOk()->assertJsonPath('total', 2);
+
+        $this->get(route('chat.show', $chat))->assertOk()->assertSeeText('1 unread message');
+        $this->assertNotNull($second->fresh()->read_at);
+        $this->assertNull($otherMessage->fresh()->read_at);
+        $this->assertNull($reply->fresh()->read_at);
+        $this->actingAs($donor)->getJson(route('chat.unread'))->assertOk()->assertJsonPath('total', 1);
     }
 }

@@ -28,11 +28,13 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/unread', [ChatController::class, 'unread'])->name('chat.unread');
     Route::get('/chat/thread/{conversation}', [ChatController::class, 'index'])->name('chat.show');
     Route::post('/places/{place}/chat', [ChatController::class, 'start'])->name('chat.start');
     Route::post('/places/{place}/review-chat', [ChatController::class, 'review'])->name('chat.review');
     Route::get('/chat/{conversation}/messages', [ChatController::class, 'history'])->name('chat.history');
     Route::post('/chat/{conversation}/messages', [ChatController::class, 'send'])->middleware('throttle:60,1')->name('chat.send');
+    Route::patch('/chat/{conversation}/read', [ChatController::class, 'read'])->name('chat.read');
     Route::post('/chat/{conversation}/signal', [ChatController::class, 'signal'])->middleware('throttle:240,1')->name('chat.signal');
 
     Route::get('/schedule', [ScheduleController::class, 'index'])->name('schedule.index');

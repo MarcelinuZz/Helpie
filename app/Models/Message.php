@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Message extends Model
@@ -11,6 +12,11 @@ class Message extends Model
     public function conversation()
     {
         return $this->belongsTo(Conversation::class);
+    }
+
+    public function scopeUnreadIncoming(Builder $query, int $userId): Builder
+    {
+        return $query->where('user_id', '!=', $userId)->whereNull('read_at');
     }
 
     public function payload(): array

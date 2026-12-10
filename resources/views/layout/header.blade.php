@@ -1,5 +1,6 @@
 @php
     $viewer = auth()->user();
+    $chatUnreadCount = $chatUnreadCount ?? $viewer?->unreadMessages()->count() ?? 0;
     $isAdmin = $viewer?->isAdmin() ?? false;
     $hasPlace = $viewer && !$isAdmin && $viewer->place !== null;
     $placeLabel = $isAdmin ? 'Place Requests' : ($hasPlace ? 'Your Place' : 'Register Place');
@@ -22,6 +23,9 @@
             @foreach ($nav as [$route, $label, $icon, $pattern])
                 <a href="{{ route($route) }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>
                     <i class="bi bi-{{ $icon }}" aria-hidden="true"></i>{{ $label }}
+                    @if ($viewer && $route === 'chat.index')
+                        @include('chat.unread-badge', ['count' => $chatUnreadCount, 'isTotal' => true])
+                    @endif
                 </a>
             @endforeach
         </nav>

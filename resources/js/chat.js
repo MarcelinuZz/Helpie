@@ -1,24 +1,27 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 import { initializeCalls } from './calls';
+import { initializeUnreadCounts } from './chat-unread';
 
 export function initializeChat(notify) {
     const config = document.getElementById('realtime-config')?.dataset;
     if (!config) return;
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const currentUser = Number(config.user);
+    const refreshUnread = initializeUnreadCounts(config.unreadUrl);
     let subscribed = false;
 
     function updateState(ready) {
         subscribed = ready;
         activeThread?.updateState(ready);
+        if (ready) refreshUnread();
     }
 
     const calls = document.querySelector('[data-call-dialog]')
         ? initializeCalls(config, csrf, () => subscribed, notify)
         : null;
     const thread = document.querySelector('[data-chat-thread]');
-    const activeThread = thread ? bindThread(thread, currentUser, csrf, calls, notify) : null;
+    const activeThread = thread ? bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) : null;
     window.addEventListener('pagehide', event => {
         if (!event.persisted) activeThread?.dispose();
     });
@@ -50,21 +53,21 @@ export function initializeChat(notify) {
             if (calls) calls.receive(event);
             else if (event.type === 'ring' && !document.hidden) notify(event.name + ' called. Open Chat to call back.');
         })
-        .listen('.message', message => {
-            const links = document.querySelectorAll('[data-thread-link="' + Number(message.conversation_id) + '"]');
-            for (const link of links) {
-                const label = link.querySelector('[data-thread-preview]');
-                if (label) label.textContent = message.body;
+        .listen('.read', refreshUnread)
+        .listen('.message', async message => {
+            const currentThread = activeThread?.id === Number(message.conversation_id);
+            if (currentThread) {
+                activeThread.appendMessage(message);
+                await activeThread.markVisibleMessagesRead();
             }
-            const currentThread = activeThread?.id === message.conversation_id;
-            if (currentThread) activeThread.appendMessage(message);
-            if (message.user_id !== currentUser && (!currentThread || !activeThread.isVisible())) {
+            refreshUnread();
+            if (Number(message.user_id) !== currentUser && (!currentThread || !activeThread.isVisible())) {
                 notify('You have a new chat message.');
             }
         });
 }
 
-function bindThread(thread, currentUser, csrf, calls, notify) {
+function bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) {
     const messages = thread.querySelector('[data-message-list]');
     const scroller = thread.querySelector('[data-message-scroll]');
     const status = thread.querySelector('[data-live-label]');
@@ -72,15 +75,21 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
 
     let subscribed = false;
     let syncTimer;
-    let latestSynced = Number(messages?.lastElementChild?.dataset.messageId ?? 0);
+    const latestDisplayed = () => Number(messages.lastElementChild?.dataset.messageId ?? 0);
+    let latestSynced = latestDisplayed();
+    let readThrough = latestSynced;
+    let markingRead = false;
     let syncing = false;
+
+    const isVisible = () => !document.hidden && !!thread.getClientRects().length;
+    const distanceFromEnd = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 
     function appendMessage(message, scroll = true) {
         const id = Number(message.id);
         if (messages.querySelector('[data-message-id="' + id + '"]')) return;
         messages.querySelector('[data-empty-message]')?.remove();
 
-        const nearEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 110;
+        const shouldFollow = distanceFromEnd() < 110;
         const row = document.createElement('div');
         const ownMessage = message.user_id === currentUser;
         row.className = ownMessage ? 'message mine' : 'message';
@@ -93,7 +102,31 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
 
         const later = [...messages.children].find(child => Number(child.dataset.messageId) > id);
         messages.insertBefore(row, later ?? null);
-        if (scroll && (nearEnd || ownMessage)) scroller.scrollTop = scroller.scrollHeight;
+        if (scroll && (shouldFollow || ownMessage)) scroller.scrollTop = scroller.scrollHeight;
+    }
+
+    async function markVisibleMessagesRead() {
+        const through = latestDisplayed();
+        if (lifetime.signal.aborted || markingRead || !isVisible() || distanceFromEnd() > 4 || through <= readThrough) return;
+
+        markingRead = true;
+        try {
+            const response = await fetch(thread.dataset.readUrl, {
+                method: 'PATCH',
+                signal: lifetime.signal,
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ through }),
+            });
+            if (!response.ok) return;
+
+            readThrough = through;
+            refreshUnread();
+        } catch {
+            // A later sync or scroll retries messages that are still visible.
+        } finally {
+            markingRead = false;
+            if (readThrough === through && latestDisplayed() > through) markVisibleMessagesRead();
+        }
     }
 
     async function syncMessages() {
@@ -111,6 +144,7 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
                 for (const message of page) appendMessage(message);
                 if (page.length) latestSynced = page.at(-1).id;
             } while (page.length === 100);
+            await markVisibleMessagesRead();
         } catch {
             // A later live update or sync recovers messages after reconnecting.
         } finally {
@@ -121,12 +155,13 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
     scroller.scrollTop = scroller.scrollHeight;
     function scheduleSync() {
         syncTimer = setTimeout(async () => {
-            if (!document.hidden && thread.getClientRects().length) await syncMessages();
+            if (isVisible()) await syncMessages();
             if (!lifetime.signal.aborted) scheduleSync();
         }, subscribed ? 20000 : 5000);
     }
     scheduleSync();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && thread.getClientRects().length) syncMessages(); }, { signal: lifetime.signal });
+    document.addEventListener('visibilitychange', () => { if (isVisible()) syncMessages(); }, { signal: lifetime.signal });
+    scroller.addEventListener('scroll', markVisibleMessagesRead, { passive: true, signal: lifetime.signal });
 
     const older = thread.querySelector('[data-older-messages]');
     older?.addEventListener('click', async () => {
@@ -176,6 +211,7 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
             });
             if (!response.ok) throw new Error(response.status === 429 ? 'Too many messages. Try again in a moment.' : 'Message could not be sent. Try again.');
             appendMessage(await response.json());
+            refreshUnread();
             if (textarea.value.trim() === body) textarea.value = '';
         } catch (failure) {
             error.textContent = failure.message;
@@ -190,8 +226,9 @@ function bindThread(thread, currentUser, csrf, calls, notify) {
     });
     return {
         id: Number(thread.dataset.id),
-        isVisible: () => !!thread.getClientRects().length,
+        isVisible,
         appendMessage,
+        markVisibleMessagesRead,
         updateState(ready) {
             subscribed = ready;
             status.textContent = ready ? 'Live chat' : 'Reconnecting…';

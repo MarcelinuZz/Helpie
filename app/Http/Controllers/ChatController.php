@@ -6,7 +6,10 @@ use App\Events\ChatUpdate;
 use App\Models\Conversation;
 use App\Models\Place;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class ChatController extends Controller
@@ -14,22 +17,52 @@ class ChatController extends Controller
     public function index(Request $request, ?Conversation $conversation = null)
     {
         $user = $request->user();
-        $query = Conversation::friendsFor($user->id);
         $inbox = $request->boolean('inbox');
-        if ($inbox && $user->place) {
-            $query->where('place_id', $user->place->id)->where('kind', 'place')->where('recipient_id', $user->id);
-        }
-
-        $conversations = $query->get();
         $messages = collect();
 
         if ($conversation) {
             $this->authorizeParticipant($request, $conversation);
             $conversation->load('place.photos', 'visitor', 'recipient');
             $messages = $conversation->messages()->latest('id')->limit(100)->get()->reverse()->values();
+            if ($lastMessage = $messages->last()) {
+                $this->recordRead($conversation, $user->id, $lastMessage->id);
+            }
         }
 
-        return view('chat.index', compact('user', 'conversation', 'conversations', 'messages', 'inbox'));
+        $conversations = $this->conversationsFor($user, $inbox)->get();
+        $unreadCounts = $this->unreadCounts($user);
+        $chatUnreadCount = $unreadCounts->sum();
+        $selectedId = $conversation?->id;
+
+        return view('chat.index', compact('user', 'conversation', 'conversations', 'messages', 'inbox', 'selectedId', 'unreadCounts', 'chatUnreadCount'));
+    }
+
+    public function unread(Request $request)
+    {
+        $user = $request->user();
+        $unreadCounts = $this->unreadCounts($user);
+        $payload = ['total' => $unreadCounts->sum()];
+
+        if ($request->boolean('sidebar')) {
+            $inbox = $request->boolean('inbox');
+            $selectedId = $request->integer('selected');
+            $conversations = $this->conversationsFor($user, $inbox)->get();
+            $payload['threads'] = view('chat.threads', compact('user', 'conversations', 'inbox', 'selectedId', 'unreadCounts'))->render();
+        }
+
+        return response()->json($payload)->header('Cache-Control', 'no-store');
+    }
+
+    public function read(Request $request, Conversation $conversation)
+    {
+        $this->authorizeParticipant($request, $conversation);
+        $request->validate([
+            'through' => ['required', 'integer', 'min:1', Rule::exists('messages', 'id')->where('conversation_id', $conversation->id)],
+        ]);
+
+        $this->recordRead($conversation, $request->user()->id, $request->integer('through'));
+
+        return response()->noContent();
     }
 
     public function start(Request $request, Place $place)
@@ -132,5 +165,36 @@ class ChatController extends Controller
     private function authorizeParticipant(Request $request, Conversation $conversation): void
     {
         abort_unless($conversation->hasParticipant($request->user()->id), 403);
+    }
+
+    private function conversationsFor(User $user, bool $inbox): Builder
+    {
+        $query = Conversation::friendsFor($user->id);
+        if ($inbox && $user->place) {
+            $query->where('place_id', $user->place->id)->where('kind', 'place')->where('recipient_id', $user->id);
+        }
+
+        return $query;
+    }
+
+    private function unreadCounts(User $user): Collection
+    {
+        return $user->unreadMessages()->selectRaw('conversation_id, COUNT(*) AS total')
+            ->groupBy('conversation_id')->pluck('total', 'conversation_id');
+    }
+
+    private function recordRead(Conversation $conversation, int $userId, int $through): void
+    {
+        $updated = $conversation->messages()->unreadIncoming($userId)->where('id', '<=', $through)
+            ->update(['read_at' => now()]);
+        if (! $updated) {
+            return;
+        }
+
+        try {
+            event(new ChatUpdate([$userId], 'read', ['conversation_id' => $conversation->id]));
+        } catch (Throwable $error) {
+            report($error);
+        }
     }
 }

@@ -141,6 +141,21 @@ main.shell { min-height: calc(100svh - 176px); }
 .person-link strong { font-weight: 730; font-size: .9rem; color: var(--ink); }
 .person-link small { color: var(--muted); font-size: .78rem; margin-top: 2px; }
 .person-link > .bi { font-size: .75rem; color: var(--green); }
+.unread-badge {
+    display: inline-flex;
+    min-width: 21px;
+    height: 21px;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 5px;
+    border-radius: 999px;
+    background: #bb3445;
+    color: #fff;
+    font-size: .72rem;
+    font-weight: 760;
+    font-variant-numeric: tabular-nums;
+}
 
 .field-list { display: grid; gap: 16px; }
 .field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; font-weight: 700; font-size: .91rem; overflow-wrap: anywhere; }

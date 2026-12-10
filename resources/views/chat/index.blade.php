@@ -9,20 +9,13 @@
                     <h2>{{ $inbox ? 'Incoming chats' : 'Friends' }}</h2>
                     @if ($inbox)<a class="back-link" href="{{ route('chat.index') }}">All chats</a>@endif
                 </div>
-                @forelse ($conversations as $friend)
-                    <a class="person-link" href="{{ route('chat.show', ['conversation' => $friend, 'inbox' => $inbox ? 1 : null]) }}"
-                        data-thread-link="{{ $friend->id }}" @if($conversation?->id === $friend->id) aria-current="page" @endif>
-                        @include('layout.avatar', ['avatarName' => $friend->labelFor($user->id), 'avatarUrl' => $friend->pictureFor($user->id)])
-                        <span><strong>{{ $friend->labelFor($user->id) }}</strong><small data-thread-preview>{{ $friend->latestMessage?->body ?? 'Start a conversation' }}</small></span>
-                        <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                    </a>
-                @empty
-                    <p class="rail-empty">{{ $inbox ? 'No messages yet.' : 'Friends appear here when you start a chat.' }}</p>
-                    @unless($inbox)<a class="button outline rail-action" href="{{ route('home') }}#discover">Explore places</a>@endunless
-                @endforelse
+                <div data-unread-sidebar data-inbox="{{ $inbox ? '1' : '0' }}" data-selected="{{ $selectedId }}">
+                    @include('chat.threads')
+                </div>
             </aside>
             @if ($conversation)
-                <section class="chat-thread" data-chat-thread data-id="{{ $conversation->id }}" data-history="{{ route('chat.history', $conversation) }}">
+                <section class="chat-thread" data-chat-thread data-id="{{ $conversation->id }}"
+                    data-history="{{ route('chat.history', $conversation) }}" data-read-url="{{ route('chat.read', $conversation) }}">
                     <header class="thread-head">
                         <a class="icon-button mobile-thread-back" href="{{ route('chat.index', $inbox ? ['inbox' => 1] : []) }}" aria-label="Back to friends"><i class="bi bi-arrow-left"></i></a>
                         @include('layout.avatar', ['avatarName' => $conversation->labelFor($user->id), 'avatarUrl' => $conversation->pictureFor($user->id)])
