@@ -34,31 +34,47 @@
                         @endif
                     @endforeach
                 </div>
-                <div class="calendar-legend"><span><b></b> Scheduled</span><span><b></b> Done</span></div>
+                <div class="calendar-legend"><span><b></b> Scheduled</span><span><b></b> Completed</span></div>
             </section>
-            <section class="panel agenda" aria-label="Appointments on selected date">
-                <div class="agenda-date"><i class="bi bi-calendar-event" aria-hidden="true"></i> {{ \Carbon\Carbon::parse($selected)->format('l, F j') }}</div>
-                <h2>Appointments</h2>
-                <p class="field-note">Times shown in WIB.</p>
+            <section class="panel agenda" aria-labelledby="agenda-title">
+                <header class="agenda-header">
+                    <h2 id="agenda-title">Appointments</h2>
+                    <p class="agenda-date">
+                        <i class="bi bi-calendar-event" aria-hidden="true"></i>
+                        <time datetime="{{ $selected }}">{{ \Carbon\Carbon::parse($selected)->format('l, F j') }}</time>
+                    </p>
+                </header>
                 @forelse ($appointments->get($selected, collect()) as $appointment)
                     <article class="appointment {{ $appointment->status === 'done' ? 'done' : '' }}">
-                        <span class="appointment-time"><i class="bi bi-clock" aria-hidden="true"></i> {{ $appointment->starts_at->format('g:i A') }}
-                            @if ($appointment->status === 'done')<span class="tag dark-green">Done</span>@endif
-                        </span>
+                        <div class="appointment-meta">
+                            <time class="appointment-time" datetime="{{ $appointment->starts_at->toAtomString() }}">
+                                <i class="bi bi-clock" aria-hidden="true"></i> {{ $appointment->starts_at->format('g:i A') }} <span>WIB</span>
+                            </time>
+                            @if ($appointment->status === 'done')
+                                <span class="appointment-status tag dark-green"><i class="bi bi-check2" aria-hidden="true"></i> Completed</span>
+                            @else
+                                <span class="appointment-status tag amber">Scheduled</span>
+                            @endif
+                        </div>
                         <h3>{{ $appointment->title }}</h3>
-                        <p>{{ $appointment->conversation->place->name }}</p>
-                        <p><i class="bi bi-geo-alt" aria-hidden="true"></i> {{ $appointment->location }}</p>
-                        @if ($appointment->notes)<p class="pre-line">{{ $appointment->notes }}</p>@endif
-                        <div class="button-row">
-                            <a class="back-link" href="{{ route('chat.show', $appointment->conversation) }}">Open chat</a>
+                        <div class="appointment-details">
+                            <p><i class="bi bi-house-door" aria-hidden="true"></i> <span>{{ $appointment->conversation->place->name }}</span></p>
+                            <p><i class="bi bi-geo-alt" aria-hidden="true"></i> <span>{{ $appointment->location }}</span></p>
+                        </div>
+                        @if ($appointment->notes)<p class="appointment-notes pre-line">{{ $appointment->notes }}</p>@endif
+                        <div class="appointment-actions">
+                            <a class="back-link" href="{{ route('chat.show', $appointment->conversation) }}"><i class="bi bi-chat-dots" aria-hidden="true"></i> Open chat</a>
                             @if ($appointment->status === 'scheduled')
-                                <form method="post" action="{{ route('appointments.complete', $appointment) }}">@csrf @method('PATCH')
-                                    <button type="submit" class="button outline"><i class="bi bi-check2" aria-hidden="true"></i> Done</button>
-                                </form>
-                                <form method="post" action="{{ route('appointments.destroy', $appointment) }}" data-confirm="Cancel this appointment for both participants?">
-                                    @csrf @method('DELETE')
-                                    <button type="submit" class="text-button cancel-text">Cancel</button>
-                                </form>
+                                <div class="button-row">
+                                    <form method="post" action="{{ route('appointments.destroy', $appointment) }}" data-confirm="Cancel this appointment for both participants?">
+                                        @csrf @method('DELETE')
+                                        <button type="submit" class="text-button cancel-text">Cancel</button>
+                                    </form>
+                                    <form method="post" action="{{ route('appointments.complete', $appointment) }}">
+                                        @csrf @method('PATCH')
+                                        <button type="submit" class="button appointment-complete"><i class="bi bi-check2" aria-hidden="true"></i> Mark complete</button>
+                                    </form>
+                                </div>
                             @endif
                         </div>
                     </article>
