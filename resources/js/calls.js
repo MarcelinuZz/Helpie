@@ -134,7 +134,6 @@ export function initializeCalls(config, csrf, isLive, notify) {
             try {
                 await signal(session, 'ice', { candidates: session.pendingIce.splice(0, 20) });
             } catch {
-                // Any remaining candidates will be sent with the next batch.
             } finally {
                 session.sendingIce = false;
                 queueIce(session);

@@ -5,7 +5,8 @@
         <div class="page-heading"><h1>Register a place</h1><p>Tell us what you need so neighbors can help.</p></div>
         @include('layout.errors')
         <form method="post" action="{{ route('places.store') }}" enctype="multipart/form-data" class="place-form" data-region-form data-map-form
-            data-tiles="{{ config('helpie.map_tiles') }}" data-search="{{ route('locations.search') }}" data-reverse="{{ route('locations.reverse') }}">
+            data-tiles="{{ config('helpie.map_tiles') }}" data-search="{{ route('locations.search') }}"
+            data-find-address-url="{{ route('locations.find') }}" data-reverse="{{ route('locations.reverse') }}">
             @csrf
             <div class="row g-4">
                 <div class="col-lg-6">
@@ -59,17 +60,22 @@
                         <label class="field">Neighborhood <small>(optional)</small><input name="area" value="{{ old('area') }}" maxlength="100" placeholder="e.g. Gading Serpong"></label>
                         <div class="location-field">
                             <label class="field" for="address">Street address or landmark</label>
-                            <div class="location-controls">
-                                <input id="address" name="address" value="{{ old('address') }}" maxlength="255" placeholder="Search for an address" autocomplete="off"
-                                    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="address-options" data-address>
-                                <button class="button outline" type="button" data-my-location aria-label="Use current location" title="Use current location"><i class="bi bi-crosshair" aria-hidden="true"></i><span>Use my location</span></button>
+                            <input id="address" name="address" value="{{ old('address') }}" maxlength="255" placeholder="Enter a street address or landmark" autocomplete="off"
+                                role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="address-options" aria-describedby="location-status" data-address>
+                            <div class="button-row">
+                                <button class="button primary" type="button" aria-controls="location-map" data-find-address>
+                                    <i class="bi bi-search" aria-hidden="true"></i> Find address
+                                </button>
+                                <button class="button outline" type="button" data-my-location>
+                                    <i class="bi bi-crosshair" aria-hidden="true"></i> Use my location
+                                </button>
                             </div>
                             <div class="address-options" id="address-options" role="listbox" data-address-options hidden></div>
                         </div>
                         <input type="hidden" name="latitude" data-lat value="{{ old('latitude') }}">
                         <input type="hidden" name="longitude" data-lng value="{{ old('longitude') }}">
-                        <div class="place-map" data-place-map role="region" aria-label="Location map"></div>
-                        <p class="field-note" data-map-status aria-live="polite">Choose a result or click the map to drop a pin.</p>
+                        <div id="location-map" class="place-map" data-place-map role="region" aria-label="Location map"></div>
+                        <p id="location-status" class="field-note" data-map-status aria-live="polite">Enter an address and select Find address, or click the map to drop a pin.</p>
                         @if(config('helpie.public_geocoding_fallback'))<p class="field-note small-text">Locality search by <a href="https://open-meteo.com/en/docs/geocoding-api">Open-Meteo</a> and <a href="https://www.geonames.org/">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p>@endif
                     </section>
                 </div>

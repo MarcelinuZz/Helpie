@@ -8,6 +8,7 @@ export function initializeMap(form) {
     const latitude = form.querySelector('[data-lat]');
     const longitude = form.querySelector('[data-lng]');
     const options = form.querySelector('[data-address-options]');
+    const findButton = form.querySelector('[data-find-address]');
     const locationButton = form.querySelector('[data-my-location]');
     const map = L.map(form.querySelector('[data-place-map]'), { scrollWheelZoom: false });
     map.setView([-6.195, 106.81], 11);
@@ -24,16 +25,18 @@ export function initializeMap(form) {
     });
     let marker;
     let fetchAddress;
+    let findRequest;
     let typingTimer;
     let selectedOption = -1;
     let pinVersion = 0;
 
-    function setPin(lat, lng, center = true) {
-        latitude.value = Number(lat).toFixed(7);
-        longitude.value = Number(lng).toFixed(7);
+    function setPin(lat, lng, { center = true, zoom = 15, confirmed = true } = {}) {
+        latitude.value = confirmed ? Number(lat).toFixed(7) : '';
+        longitude.value = confirmed ? Number(lng).toFixed(7) : '';
         if (marker) marker.setLatLng([lat, lng]);
-        else marker = L.marker([lat, lng], { icon: pin, title: 'Selected location' }).addTo(map);
-        if (center) map.setView([lat, lng], 15);
+        else marker = L.marker([lat, lng], { icon: pin, interactive: false, keyboard: false }).addTo(map);
+        marker.getElement().classList.toggle('is-approximate', !confirmed);
+        if (center) map.setView([lat, lng], zoom);
         mapStatus.textContent = 'Location selected. Check that the address is correct.';
     }
 
@@ -46,11 +49,74 @@ export function initializeMap(form) {
         selectedOption = -1;
     }
 
+    function beginPinChange() {
+        clearTimeout(typingTimer);
+        fetchAddress?.abort();
+        findRequest?.abort();
+        findRequest = null;
+        findButton.disabled = false;
+        findButton.removeAttribute('aria-busy');
+        hideOptions();
+
+        return ++pinVersion;
+    }
+
     function selectOption(result) {
-        pinVersion++;
+        beginPinChange();
         address.value = result.label;
         setPin(result.lat, result.lng);
-        hideOptions();
+    }
+
+    async function findAddress() {
+        const term = address.value.trim();
+        if (term.length < 3) {
+            mapStatus.textContent = 'Enter a street address or landmark to find it on the map.';
+            address.focus();
+            return;
+        }
+
+        beginPinChange();
+        const request = new AbortController();
+        findRequest = request;
+        findButton.disabled = true;
+        findButton.setAttribute('aria-busy', 'true');
+        mapStatus.textContent = 'Finding the address…';
+
+        try {
+            const response = await fetch(form.dataset.findAddressUrl, {
+                method: 'POST',
+                signal: request.signal,
+                headers: {
+                    Accept: 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': form.elements._token.value,
+                },
+                body: JSON.stringify({ q: term }),
+            });
+            if (!response.ok) throw new Error();
+            const { result } = await response.json();
+            if (findRequest !== request) return;
+
+            if (!result) {
+                mapStatus.textContent = 'No matching address. Check the spelling or click the map to drop a pin.';
+                return;
+            }
+
+            const confirmed = result.precision === 'address';
+            const zoom = { address: 18, street: 17, area: 15 }[result.precision];
+            setPin(result.lat, result.lng, { confirmed, zoom });
+            mapStatus.textContent = confirmed
+                ? `Found ${result.label}. Check that the pin is correct.`
+                : `Found ${result.label}. Click the exact spot on the map to confirm the pin.`;
+        } catch (error) {
+            if (!request.signal.aborted) mapStatus.textContent = 'Address search is unavailable. Try again or click the map to drop a pin.';
+        } finally {
+            if (findRequest === request) {
+                findRequest = null;
+                findButton.disabled = false;
+                findButton.removeAttribute('aria-busy');
+            }
+        }
     }
 
     function showOptions(results) {
@@ -71,11 +137,16 @@ export function initializeMap(form) {
     }
 
     address.addEventListener('input', () => {
-        clearTimeout(typingTimer);
-        fetchAddress?.abort();
-        hideOptions();
+        beginPinChange();
         const term = address.value.trim();
-        if (term.length < 3) return;
+        if (term.length < 3) {
+            mapStatus.textContent = 'Enter an address or click the map to drop a pin.';
+            return;
+        }
+        if (term.length > 120 || /[,;]|\b(?:no|rt|rw)\.?\s*\d/i.test(term)) {
+            mapStatus.textContent = 'Select Find address to search for the full address.';
+            return;
+        }
 
         typingTimer = setTimeout(async () => {
             fetchAddress = new AbortController();
@@ -96,6 +167,12 @@ export function initializeMap(form) {
 
     address.addEventListener('blur', hideOptions);
     address.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.isComposing) {
+            event.preventDefault();
+            if (!options.hidden && selectedOption >= 0) options.children[selectedOption].click();
+            else if (!findRequest) findAddress();
+            return;
+        }
         if (options.hidden) return;
         const entries = [...options.children];
         if (event.key === 'Escape') {
@@ -107,16 +184,14 @@ export function initializeMap(form) {
             entries.forEach((entry, index) => entry.setAttribute('aria-selected', String(index === selectedOption)));
             address.setAttribute('aria-activedescendant', entries[selectedOption].id);
             entries[selectedOption].scrollIntoView({ block: 'nearest' });
-        } else if (event.key === 'Enter' && selectedOption >= 0) {
-            event.preventDefault();
-            entries[selectedOption].click();
         }
     });
+    findButton.addEventListener('click', findAddress);
 
-    async function reverse(lat, lng, center) {
-        const version = ++pinVersion;
-        const original = address.value;
-        setPin(lat, lng, center);
+    async function reverse(lat, lng, center, version) {
+        setPin(lat, lng, { center });
+        if (address.value.trim()) return;
+
         const url = new URL(form.dataset.reverse);
         url.searchParams.set('lat', lat);
         url.searchParams.set('lng', lng);
@@ -124,21 +199,21 @@ export function initializeMap(form) {
             const response = await fetch(url, { headers: { Accept: 'application/json' } });
             if (!response.ok) return;
             const match = await response.json();
-            if (match?.label && version === pinVersion && address.value === original) address.value = match.label;
+            if (match?.label && version === pinVersion) address.value = match.label;
         } catch {
-            // The coordinates stay selected when reverse geocoding is unavailable.
         }
     }
 
-    map.on('click', event => reverse(event.latlng.lat, event.latlng.lng, false));
+    map.on('click', event => reverse(event.latlng.lat, event.latlng.lng, false, beginPinChange()));
     locationButton.addEventListener('click', async () => {
+        const version = beginPinChange();
         locationButton.disabled = true;
         mapStatus.textContent = 'Getting your location…';
         try {
             const { latitude, longitude } = await currentPosition();
-            await reverse(latitude, longitude, true);
+            if (version === pinVersion) await reverse(latitude, longitude, true, version);
         } catch (error) {
-            mapStatus.textContent = error.message;
+            if (version === pinVersion) mapStatus.textContent = error.message;
         } finally {
             locationButton.disabled = false;
         }
@@ -179,10 +254,18 @@ export function initializeMap(form) {
     });
 
     form.addEventListener('submit', event => {
+        if (findRequest) {
+            event.preventDefault();
+            mapStatus.textContent = 'Wait for the address search to finish before submitting.';
+            return;
+        }
         if (!latitude.value || !longitude.value) {
             event.preventDefault();
-            mapStatus.textContent = 'Pick an address or drop a pin before submitting.';
-            address.focus();
+            mapStatus.textContent = marker
+                ? 'Click the map to confirm the exact spot before submitting.'
+                : 'Find an address or drop a pin before submitting.';
+            if (marker) map.getContainer().focus();
+            else address.focus();
         }
     });
 }

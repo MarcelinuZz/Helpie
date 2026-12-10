@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/your-place', [PlaceController::class, 'mine'])->name('places.mine');
         Route::post('/your-place', [PlaceController::class, 'store'])->name('places.store');
         Route::get('/locations/search', [LocationController::class, 'search'])->middleware('throttle:60,1')->name('locations.search');
+        Route::post('/locations/find', [LocationController::class, 'find'])->middleware('throttle:30,1')->name('locations.find');
         Route::get('/locations/reverse', [LocationController::class, 'reverse'])->middleware('throttle:60,1')->name('locations.reverse');
     });
 

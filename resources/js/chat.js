@@ -122,7 +122,6 @@ function bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) {
             readThrough = through;
             refreshUnread();
         } catch {
-            // A later sync or scroll retries messages that are still visible.
         } finally {
             markingRead = false;
             if (readThrough === through && latestDisplayed() > through) markVisibleMessagesRead();
@@ -146,7 +145,6 @@ function bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) {
             } while (page.length === 100);
             await markVisibleMessagesRead();
         } catch {
-            // A later live update or sync recovers messages after reconnecting.
         } finally {
             syncing = false;
         }

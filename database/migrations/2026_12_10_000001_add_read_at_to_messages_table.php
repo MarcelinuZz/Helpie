@@ -14,7 +14,6 @@ return new class extends Migration
             $table->index(['conversation_id', 'read_at']);
         });
 
-        // There is no read history for messages sent before this feature.
         DB::table('messages')->whereNull('read_at')->update(['read_at' => now()]);
     }
 

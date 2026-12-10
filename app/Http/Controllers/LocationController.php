@@ -37,6 +37,76 @@ class LocationController extends Controller
         return response()->json($results);
     }
 
+    public function find(Request $request)
+    {
+        $data = $request->validate(['q' => 'required|string|min:3|max:255']);
+        $input = preg_replace('/\b(?:rt|rw)[\s.\/\\\\:-]*\d+[a-z]?\b/iu', '', $data['q']);
+        $parts = collect(preg_split('/[,;]+/u', $input))
+            ->map(fn ($part) => preg_replace('/^(?:kel|kec|kota|kab)\.?\s+/iu', '', trim($part, " \t\n\r/\\")))
+            ->filter()->values();
+        $line = preg_replace('/^jln?(?:\.\s*|\s+)/iu', 'Jalan ', $parts->shift() ?? '');
+        if (Str::length($line) < 3) {
+            return response()->json(['result' => null]);
+        }
+
+        if ($parts->isEmpty()) {
+            $local = collect(self::LOCAL_SUGGESTIONS)->first(fn ($option) => strcasecmp(Str::before($option['label'], ','), $line) === 0);
+            if ($local) {
+                return $this->pinResult($local, 'area');
+            }
+        }
+
+        $numberPattern = '/\bno(?:mor)?\.?\s*(\d+[a-z]?(?:[-\/]\d+[a-z]?)?)\b/iu';
+        preg_match($numberPattern, $line, $number);
+        $road = isset($number[1]) ? trim(Str::before($line, $number[0])) : $line;
+        $context = $parts->take(2)->all();
+        $term = implode(', ', [preg_replace($numberPattern, '$1', $line), ...$context]);
+        $matches = $this->findMatches($term);
+        $roadName = $this->streetName($road);
+
+        foreach ($matches as $match) {
+            $matchNumber = preg_replace('/^no\.?\s*/iu', '', $match['house_number']);
+            if ($matchNumber === '' || $match['street'] === '') {
+                continue;
+            }
+            $matchesAddress = isset($number[1])
+                ? $this->streetName($match['street']) === $roadName && strcasecmp($matchNumber, $number[1]) === 0
+                : $this->streetName($match['street'].' '.$matchNumber) === $roadName;
+            if ($matchesAddress) {
+                return $this->pinResult($match, 'address');
+            }
+        }
+
+        $isStreet = fn ($match) => $match['type'] === 'street' && $this->streetName($match['name']) === $roadName;
+        $street = collect($matches)->first($isStreet);
+        if (! $street && isset($number[1])) {
+            $street = collect($this->findMatches(implode(', ', [$road, ...$context])))->first($isStreet);
+        }
+        if ($street) {
+            return $this->pinResult($street, 'street');
+        }
+
+        if (! isset($number[1]) && ! Str::startsWith(Str::lower($road), 'jalan ')) {
+            foreach ($matches as $match) {
+                if ($this->streetName($match['name']) === $roadName) {
+                    return $this->pinResult($match, $match['type'] === 'house' ? 'address' : 'area');
+                }
+            }
+        }
+
+        if ($parts->isNotEmpty()) {
+            $areaName = $this->streetName($parts->first());
+            foreach ($this->findMatches(implode(', ', $context)) as $match) {
+                if (in_array($match['type'], ['locality', 'district', 'city', 'county'], true)
+                    && $this->streetName($match['name']) === $areaName) {
+                    return $this->pinResult($match, 'area');
+                }
+            }
+        }
+
+        return response()->json(['result' => null]);
+    }
+
     public function reverse(Request $request)
     {
         $data = $request->validate([
@@ -76,16 +146,44 @@ class LocationController extends Controller
         });
     }
 
-    private function lookup(string $path, array $query): array
+    private function findMatches(string $term): array
     {
-        $key = 'geocoding:'.hash('sha256', $path.http_build_query($query));
+        $matches = $this->lookup('/api/', ['q' => $term, 'countrycode' => 'ID', 'limit' => 6, 'lang' => 'en']);
+        abort_if($matches === null, 503, 'Address search is unavailable.');
+
+        return $matches;
+    }
+
+    private function streetName(string $name): string
+    {
+        $normalized = Str::lower(Str::ascii($name));
+
+        return Str::slug(preg_replace('/^(?:jalan|jl|jln)\b\.?\s*/', '', $normalized), ' ');
+    }
+
+    private function pinResult(array $match, string $precision)
+    {
+        return response()->json(['result' => [
+            'label' => $match['label'],
+            'lat' => $match['lat'],
+            'lng' => $match['lng'],
+            'precision' => $precision,
+        ]]);
+    }
+
+    private function lookup(string $path, array $query): ?array
+    {
+        $key = 'geocoding:v2:'.hash('sha256', $path.http_build_query($query));
 
         return Cache::remember($key, now()->addMinutes(15), function () use ($path, $query) {
             try {
-                $response = Http::acceptJson()->connectTimeout(2)->timeout(3)
+                $response = Http::acceptJson()->connectTimeout(3)->timeout(5)
                     ->get(rtrim(config('helpie.geocoder'), '/').$path, $query);
             } catch (ConnectionException) {
-                return [];
+                return null;
+            }
+            if (! $response->successful() || ! is_array($response->json('features'))) {
+                return null;
             }
 
             return collect($response->json('features') ?? [])->map(function ($feature) {
@@ -98,7 +196,15 @@ class LocationController extends Controller
                     $properties['state'] ?? null,
                 ])->filter()->unique()->implode(', ');
 
-                return ['label' => $label, 'lat' => $coords[1], 'lng' => $coords[0]];
+                return [
+                    'label' => $label,
+                    'lat' => $coords[1],
+                    'lng' => $coords[0],
+                    'name' => $properties['name'] ?? '',
+                    'street' => $properties['street'] ?? '',
+                    'house_number' => (string) ($properties['housenumber'] ?? ''),
+                    'type' => $properties['type'] ?? '',
+                ];
             })->filter(fn ($result) => $result['label'] !== '')->values()->all();
         });
     }

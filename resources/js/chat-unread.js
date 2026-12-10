@@ -45,7 +45,6 @@ export function initializeUnreadCounts(endpoint) {
             badge.hidden = count === 0;
             if (sidebar && typeof threads === 'string') updateThreads(threads);
         } catch {
-            // The next live event or poll can refresh a count after reconnecting.
         }
     }
 
