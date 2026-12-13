@@ -1,0 +1,3 @@
+volumes:
+  - name: helpie-uploads
+    mount: /app/storage/app
