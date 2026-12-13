@@ -8,7 +8,6 @@ use App\Models\Place;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -17,11 +16,12 @@ class ChatController extends Controller
     public function index(Request $request, ?Conversation $conversation = null)
     {
         $user = $request->user();
-        $inbox = $request->boolean('inbox');
+        $inbox = $request->boolean('inbox') && ! $user->isAdmin();
         $messages = collect();
 
         if ($conversation) {
             $this->authorizeParticipant($request, $conversation);
+            $inbox = Conversation::whereKey($conversation->id)->inPlaceInboxFor($user)->exists();
             $conversation->load('place.photos', 'visitor', 'recipient');
             $messages = $conversation->messages()->latest('id')->limit(100)->get()->reverse()->values();
             if ($lastMessage = $messages->last()) {
@@ -30,21 +30,22 @@ class ChatController extends Controller
         }
 
         $conversations = $this->conversationsFor($user, $inbox)->get();
-        $unreadCounts = $this->unreadCounts($user);
-        $chatUnreadCount = $unreadCounts->sum();
+        $unreadSummary = $user->unreadChatSummary();
+        $unreadCounts = $unreadSummary['threads'];
         $selectedId = $conversation?->id;
 
-        return view('chat.index', compact('user', 'conversation', 'conversations', 'messages', 'inbox', 'selectedId', 'unreadCounts', 'chatUnreadCount'));
+        return view('chat.index', compact('user', 'conversation', 'conversations', 'messages', 'inbox', 'selectedId', 'unreadCounts', 'unreadSummary'));
     }
 
     public function unread(Request $request)
     {
         $user = $request->user();
-        $unreadCounts = $this->unreadCounts($user);
-        $payload = ['total' => $unreadCounts->sum()];
+        $payload = $user->unreadChatSummary();
+        $unreadCounts = $payload['threads'];
+        unset($payload['threads']);
 
         if ($request->boolean('sidebar')) {
-            $inbox = $request->boolean('inbox');
+            $inbox = $request->boolean('inbox') && ! $user->isAdmin();
             $selectedId = $request->integer('selected');
             $conversations = $this->conversationsFor($user, $inbox)->get();
             $payload['threads'] = view('chat.threads', compact('user', 'conversations', 'inbox', 'selectedId', 'unreadCounts'))->render();
@@ -89,7 +90,7 @@ class ChatController extends Controller
             'kind' => 'review',
         ]);
 
-        return redirect()->route('chat.show', $chat);
+        return redirect()->route('chat.show', ['conversation' => $chat, 'inbox' => $user->isAdmin() ? null : 1]);
     }
 
     public function history(Request $request, Conversation $conversation)
@@ -170,17 +171,9 @@ class ChatController extends Controller
     private function conversationsFor(User $user, bool $inbox): Builder
     {
         $query = Conversation::friendsFor($user->id);
-        if ($inbox && $user->place) {
-            $query->where('place_id', $user->place->id)->where('kind', 'place')->where('recipient_id', $user->id);
-        }
-
-        return $query;
-    }
-
-    private function unreadCounts(User $user): Collection
-    {
-        return $user->unreadMessages()->selectRaw('conversation_id, COUNT(*) AS total')
-            ->groupBy('conversation_id')->pluck('total', 'conversation_id');
+        return $inbox
+            ? $query->inPlaceInboxFor($user)
+            : $query->whereNot(fn (Builder $query) => $query->inPlaceInboxFor($user));
     }
 
     private function recordRead(Conversation $conversation, int $userId, int $through): void

@@ -1,8 +1,9 @@
 @php
     $viewer = auth()->user();
-    $chatUnreadCount = $chatUnreadCount ?? $viewer?->unreadMessages()->count() ?? 0;
+    $unreadSummary = $unreadSummary ?? $viewer?->unreadChatSummary();
     $isAdmin = $viewer?->isAdmin() ?? false;
     $hasPlace = $viewer && !$isAdmin && $viewer->place !== null;
+    $inPlaceChat = ($inbox ?? false) && request()->routeIs('chat.index', 'chat.show');
     $placeLabel = $isAdmin ? 'Place Requests' : ($hasPlace ? 'Your Place' : 'Register Place');
     $placeRoute = $isAdmin ? 'requests.index' : 'places.mine';
     $nav = [
@@ -21,10 +22,12 @@
         <button type="button" class="icon-button nav-toggle" aria-label="Open navigation" aria-controls="main-nav" aria-expanded="false" data-nav-toggle><i class="bi bi-list"></i></button>
         <nav id="main-nav" class="main-nav" aria-label="Main navigation">
             @foreach ($nav as [$route, $label, $icon, $pattern])
-                <a href="{{ route($route) }}" @if(request()->routeIs($pattern)) aria-current="page" @endif>
+                <a href="{{ route($route) }}" @if ($inPlaceChat ? $route === $placeRoute : request()->routeIs($pattern)) aria-current="page" @endif>
                     <i class="bi bi-{{ $icon }}" aria-hidden="true"></i>{{ $label }}
                     @if ($viewer && $route === 'chat.index')
-                        @include('chat.unread-badge', ['count' => $chatUnreadCount, 'isTotal' => true])
+                        @include('chat.unread-badge', ['count' => $unreadSummary['chatTotal'], 'totalKey' => 'chatTotal'])
+                    @elseif ($hasPlace && $route === $placeRoute)
+                        @include('chat.unread-badge', ['count' => $unreadSummary['placeTotal'], 'totalKey' => 'placeTotal'])
                     @endif
                 </a>
             @endforeach

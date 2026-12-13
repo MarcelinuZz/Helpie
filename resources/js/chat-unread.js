@@ -1,9 +1,7 @@
 export function initializeUnreadCounts(endpoint) {
-    const badge = document.querySelector('[data-chat-unread-total]');
-    if (!badge) return () => {};
+    const badges = document.querySelectorAll('[data-chat-unread-total]');
+    if (!badges.length) return () => {};
     const sidebar = document.querySelector('[data-unread-sidebar]');
-    const value = badge.querySelector('[data-unread-value]');
-    const description = badge.querySelector('[data-unread-description]');
     const url = new URL(endpoint);
     let timer;
     let activeRequest;
@@ -34,16 +32,20 @@ export function initializeUnreadCounts(endpoint) {
             const response = await fetch(url, { signal: request.signal, headers: { Accept: 'application/json' } });
             if (!response.ok) return;
 
-            const { total, threads } = await response.json();
+            const payload = await response.json();
             if (request.signal.aborted) return;
 
-            const count = Number(total);
-            const displayCount = count > 99 ? '99+' : String(count);
-            if (value.textContent !== displayCount) value.textContent = displayCount;
-            const label = `${count} unread ${count === 1 ? 'message' : 'messages'}`;
-            if (description.textContent !== label) description.textContent = label;
-            badge.hidden = count === 0;
-            if (sidebar && typeof threads === 'string') updateThreads(threads);
+            for (const badge of badges) {
+                const count = Number(payload[badge.dataset.chatUnreadTotal]);
+                const value = badge.querySelector('[data-unread-value]');
+                const description = badge.querySelector('[data-unread-description]');
+                const displayCount = count > 99 ? '99+' : String(count);
+                if (value.textContent !== displayCount) value.textContent = displayCount;
+                const label = `${count} unread ${count === 1 ? 'message' : 'messages'}`;
+                if (description.textContent !== label) description.textContent = label;
+                badge.hidden = count === 0;
+            }
+            if (sidebar && typeof payload.threads === 'string') updateThreads(payload.threads);
         } catch {
         }
     }

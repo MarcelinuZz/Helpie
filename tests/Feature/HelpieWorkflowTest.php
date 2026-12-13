@@ -279,9 +279,10 @@ class HelpieWorkflowTest extends TestCase
         $this->actingAs($otherDonor)->patchJson(route('chat.read', $chat), ['through' => $first->id])->assertForbidden();
         $this->getJson(route('chat.unread'))->assertOk()->assertJsonPath('total', 0);
 
-        $this->actingAs($owner)->get(route('chat.index'))->assertOk()
+        $this->actingAs($owner)->get(route('chat.index', ['inbox' => 1]))->assertOk()
             ->assertSeeText('3 unread messages')->assertSeeText('2 unread messages');
-        $this->getJson(route('chat.unread', ['sidebar' => 1]))->assertOk()->assertJsonPath('total', 3)
+        $this->getJson(route('chat.unread', ['sidebar' => 1, 'inbox' => 1]))->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonPath('chatTotal', 0)->assertJsonPath('placeTotal', 3)
             ->assertJsonPath('threads', fn ($html) => str_contains($html, '2 unread messages'));
         $this->patchJson(route('chat.read', $chat), ['through' => $otherMessage->id])->assertUnprocessable();
 
@@ -296,5 +297,65 @@ class HelpieWorkflowTest extends TestCase
         $this->assertNull($otherMessage->fresh()->read_at);
         $this->assertNull($reply->fresh()->read_at);
         $this->actingAs($donor)->getJson(route('chat.unread'))->assertOk()->assertJsonPath('total', 1);
+    }
+
+    public function test_place_inbox_separates_review_and_incoming_threads_from_outgoing_chats(): void
+    {
+        $this->withoutVite();
+        config(['broadcasting.default' => 'null']);
+        $member = User::factory()->create();
+        $otherOwner = User::factory()->create();
+        $donor = User::factory()->create();
+        $admin = User::factory()->create();
+        $admin->forceFill(['role' => 'admin'])->save();
+        $details = [
+            'category' => 'Community pantry', 'phone' => '081200000000',
+            'description' => 'A donation pickup point.', 'needs' => 'Rice',
+            'province' => '31', 'city' => '31.72', 'address' => 'Cilincing',
+            'latitude' => -6.17, 'longitude' => 106.77,
+        ];
+        $ownPlace = $member->place()->create(['name' => 'My Pantry'] + $details);
+        $otherPlace = $otherOwner->place()->create(['name' => 'Other Pantry'] + $details);
+        $otherPlace->forceFill(['status' => 'approved'])->save();
+        $inboxUrl = route('chat.index', ['inbox' => 1]);
+
+        $this->actingAs($member)->get(route('places.mine'))->assertOk()
+            ->assertSeeText('Waiting for approval')->assertSeeText('Chat with Helpie')->assertSee($inboxUrl);
+        $reviewResponse = $this->post(route('chat.review', $ownPlace));
+        $review = $ownPlace->conversations()->where('kind', 'review')->firstOrFail();
+        $reviewUrl = route('chat.show', ['conversation' => $review, 'inbox' => 1]);
+        $reviewResponse->assertRedirect($reviewUrl);
+        $this->get($reviewUrl)->assertOk()->assertSeeText('Your Place Chat')->assertSeeText('Helpie Team');
+
+        $this->actingAs($admin)->post(route('chat.review', $ownPlace))->assertRedirect(route('chat.show', $review));
+        $this->get(route('chat.show', $review))->assertOk()->assertViewHas('inbox', false);
+        $this->postJson(route('chat.send', $review), ['body' => 'Approval reply'])->assertCreated();
+        $this->patch(route('requests.approve', $ownPlace))->assertRedirect();
+
+        $incoming = $ownPlace->startConversation($donor);
+        $outgoing = $otherPlace->startConversation($member);
+        $incoming->messages()->create(['user_id' => $donor->id, 'body' => 'Incoming donor']);
+        $outgoing->messages()->create(['user_id' => $otherOwner->id, 'body' => 'Other place reply']);
+        $threadMarker = fn (Conversation $chat) => 'data-thread-link="'.$chat->id.'"';
+
+        $this->actingAs($member)->get(route('chat.index'))->assertOk()
+            ->assertSee($threadMarker($outgoing), false)
+            ->assertDontSee($threadMarker($incoming), false)
+            ->assertDontSee($threadMarker($review), false);
+        $this->get($inboxUrl)->assertOk()
+            ->assertSee($threadMarker($incoming), false)
+            ->assertSee($threadMarker($review), false)
+            ->assertDontSee($threadMarker($outgoing), false);
+        $this->getJson(route('chat.unread', ['sidebar' => 1, 'inbox' => 1]))->assertOk()
+            ->assertJsonPath('total', 3)->assertJsonPath('chatTotal', 1)->assertJsonPath('placeTotal', 2)
+            ->assertJsonPath('threads', fn ($html) => str_contains($html, $threadMarker($incoming))
+                && str_contains($html, $threadMarker($review)) && ! str_contains($html, $threadMarker($outgoing)));
+
+        $this->get(route('chat.show', $incoming))->assertOk()->assertViewHas('inbox', true)
+            ->assertSee('href="'.route('places.mine').'"  aria-current="page"', false);
+        $this->get(route('chat.show', ['conversation' => $outgoing, 'inbox' => 1]))
+            ->assertOk()->assertViewHas('inbox', false);
+        $this->getJson(route('chat.unread'))->assertOk()->assertJsonPath('chatTotal', 0)->assertJsonPath('placeTotal', 1);
+        $this->get(route('places.mine'))->assertOk()->assertSeeText('Your Place Chat (2)');
     }
 }

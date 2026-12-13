@@ -1,13 +1,13 @@
 @extends('layout.master')
-@section('title', $inbox ? 'Place inbox' : 'Chat')
+@section('title', $inbox ? 'Your Place Chat' : 'Chat')
 @section('content')
     <section class="page-block">
-        <div class="page-heading"><h1>{{ $inbox ? 'Place inbox' : 'Chat' }}</h1><p>{{ $inbox ? 'Messages from people who want to help your place.' : 'Talk to your friends, ask what they need, and plan a visit.' }}</p></div>
+        <div class="page-heading"><h1>{{ $inbox ? 'Your Place Chat' : 'Chat' }}</h1><p>{{ $inbox ? 'Talk to the Helpie team and people who want to help your place.' : 'Talk to your friends, ask what they need, and plan a visit.' }}</p></div>
         <div class="chat-shell {{ $conversation ? 'has-thread' : '' }}">
             <aside class="chat-rail">
                 <div class="rail-heading">
-                    <h2>{{ $inbox ? 'Incoming chats' : 'Friends' }}</h2>
-                    @if ($inbox)<a class="back-link" href="{{ route('chat.index') }}">All chats</a>@endif
+                    <h2>{{ $inbox ? 'Conversations' : 'Friends' }}</h2>
+                    @if ($inbox)<a class="back-link" href="{{ route('places.mine') }}">Your Place</a>@endif
                 </div>
                 <div data-unread-sidebar data-inbox="{{ $inbox ? '1' : '0' }}" data-selected="{{ $selectedId }}">
                     @include('chat.threads')
@@ -17,7 +17,7 @@
                 <section class="chat-thread" data-chat-thread data-id="{{ $conversation->id }}"
                     data-history="{{ route('chat.history', $conversation) }}" data-read-url="{{ route('chat.read', $conversation) }}">
                     <header class="thread-head">
-                        <a class="icon-button mobile-thread-back" href="{{ route('chat.index', $inbox ? ['inbox' => 1] : []) }}" aria-label="Back to friends"><i class="bi bi-arrow-left"></i></a>
+                        <a class="icon-button mobile-thread-back" href="{{ route('chat.index', $inbox ? ['inbox' => 1] : []) }}" aria-label="Back to conversations"><i class="bi bi-arrow-left"></i></a>
                         @include('layout.avatar', ['avatarName' => $conversation->labelFor($user->id), 'avatarUrl' => $conversation->pictureFor($user->id)])
                         <div class="thread-person"><h2>{{ $conversation->labelFor($user->id) }}</h2>
                             <span data-live-label>Connecting…</span>
@@ -53,7 +53,7 @@
             @else
                 <div class="thread-placeholder empty-state">
                     <span class="section-icon"><i class="bi bi-chat-heart" aria-hidden="true"></i></span>
-                    <h2>Open a conversation</h2><p>Choose a friend to see your messages.</p>
+                    <h2>Open a conversation</h2><p>Choose a conversation to see your messages.</p>
                 </div>
             @endif
         </div>

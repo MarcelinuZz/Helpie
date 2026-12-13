@@ -19,9 +19,10 @@ class PlaceController extends Controller
 {
     public function mine(Request $request)
     {
-        $place = $request->user()->place()->with('photos')->first();
+        $user = $request->user();
+        $place = $user->place()->with('photos')->first();
         if ($place) {
-            $inboxCount = $place->conversations()->where('kind', 'place')->count();
+            $inboxCount = $place->conversations()->inPlaceInboxFor($user)->count();
 
             return view('places.mine', compact('place', 'inboxCount'));
         }

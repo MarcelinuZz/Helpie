@@ -53,6 +53,19 @@ class Conversation extends Model
             ->latest('updated_at');
     }
 
+    public function scopeInPlaceInboxFor(Builder $query, User $user): Builder
+    {
+        if ($user->isAdmin()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereRelation('place', 'user_id', $user->id)
+            ->where(function (Builder $query) use ($user) {
+                $query->where(fn (Builder $query) => $query->where('kind', 'place')->where('recipient_id', $user->id))
+                    ->orWhere(fn (Builder $query) => $query->where('kind', 'review')->where('visitor_id', $user->id));
+            });
+    }
+
     public function hasParticipant(int $userId): bool
     {
         return in_array($userId, [$this->visitor_id, $this->recipient_id], true);
