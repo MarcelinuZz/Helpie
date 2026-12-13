@@ -1,3 +1,5 @@
+kind: wasmer.io/App.v0
+
 volumes:
   - name: helpie-uploads
     mount: /app/storage/app
