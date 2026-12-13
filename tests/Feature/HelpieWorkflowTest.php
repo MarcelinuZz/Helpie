@@ -256,6 +256,18 @@ class HelpieWorkflowTest extends TestCase
         $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'done']);
     }
 
+    public function test_signed_in_members_can_answer_calls_outside_chat(): void
+    {
+        $this->withoutVite();
+        $this->get(route('home'))->assertOk()->assertDontSee('data-call-dialog');
+
+        $this->actingAs(User::factory()->create());
+        foreach (['home', 'places.mine', 'schedule.index', 'profile.edit', 'chat.index'] as $page) {
+            $this->get(route($page))->assertOk()
+                ->assertSee('data-call-dialog')->assertSee('data-accept-call');
+        }
+    }
+
     public function test_unread_badges_count_only_incoming_messages_and_clear_through_the_read_message(): void
     {
         $this->withoutVite();

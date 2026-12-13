@@ -8,6 +8,7 @@ export function initializeCalls(config, csrf, isLive, notify) {
     const localVideo = dialog.querySelector('[data-local-video]');
     const remoteVideo = dialog.querySelector('[data-remote-video]');
     const remoteAudio = dialog.querySelector('[data-call-audio]');
+    const callTabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('helpie-calls-' + config.user) : null;
 
     let call = null;
 
@@ -39,6 +40,7 @@ export function initializeCalls(config, csrf, isLive, notify) {
         clearTimeout(session.timer);
         clearTimeout(session.iceTimer);
         if (contactPeer && session.phase !== 'preparing') {
+            if (session.phase === 'incoming') callTabs?.postMessage(session.id);
             signal(session, session.phase === 'incoming' ? 'decline' : 'end', {}, keepalive).catch(() => {});
         }
         session.connection?.close();
@@ -53,7 +55,7 @@ export function initializeCalls(config, csrf, isLive, notify) {
 
     function ringTimeout(session) {
         session.timer = setTimeout(() => {
-            if (call === session) finish('The call was unanswered.');
+            if (call === session) finish('The call was unanswered.', session.phase !== 'incoming');
         }, 40000);
     }
 
@@ -214,6 +216,7 @@ export function initializeCalls(config, csrf, isLive, notify) {
 
         acceptButton.disabled = true;
         startConnecting(session);
+        callTabs?.postMessage(session.id);
         status.textContent = mediaOpeningStatus(session);
         if (!await openMedia(session)) return;
 
@@ -280,7 +283,10 @@ export function initializeCalls(config, csrf, isLive, notify) {
         event.preventDefault();
         finish();
     });
-    window.addEventListener('pagehide', () => finish(null, true, true));
+    callTabs?.addEventListener('message', ({ data: callId }) => {
+        if (call?.phase === 'incoming' && call.id === callId) finish(null, false);
+    });
+    window.addEventListener('pagehide', () => finish(null, call?.phase !== 'incoming', true));
 
     return { start, receive };
 }

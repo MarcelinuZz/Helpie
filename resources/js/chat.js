@@ -17,9 +17,7 @@ export function initializeChat(notify) {
         if (ready) refreshUnread();
     }
 
-    const calls = document.querySelector('[data-call-dialog]')
-        ? initializeCalls(config, csrf, () => subscribed, notify)
-        : null;
+    const calls = initializeCalls(config, csrf, () => subscribed, notify);
     const thread = document.querySelector('[data-chat-thread]');
     const activeThread = thread ? bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) : null;
     window.addEventListener('pagehide', event => {
@@ -49,10 +47,7 @@ export function initializeChat(notify) {
     echo.private('users.' + config.user)
         .subscribed(() => updateState(true))
         .error(() => updateState(false))
-        .listen('.call', event => {
-            if (calls) calls.receive(event);
-            else if (event.type === 'ring' && !document.hidden) notify(event.name + ' called. Open Chat to call back.');
-        })
+        .listen('.call', calls.receive)
         .listen('.read', refreshUnread)
         .listen('.message', async message => {
             const currentThread = activeThread?.id === Number(message.conversation_id);
@@ -220,7 +215,7 @@ function bindThread(thread, currentUser, csrf, calls, notify, refreshUnread) {
     });
 
     thread.querySelectorAll('[data-start-call]').forEach(button => {
-        button.addEventListener('click', () => calls?.start(Number(thread.dataset.id), button.dataset.startCall, button.dataset.callName));
+        button.addEventListener('click', () => calls.start(Number(thread.dataset.id), button.dataset.startCall, button.dataset.callName));
     });
     return {
         id: Number(thread.dataset.id),

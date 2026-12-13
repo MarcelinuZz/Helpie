@@ -45,22 +45,20 @@
             data-unread-url="{{ route('chat.unread') }}"
             data-chat-root="{{ url('/chat') }}"
             data-ice="{{ json_encode(config('helpie.ice_servers')) }}"></div>
-        @if (request()->routeIs('chat.index', 'chat.show'))
-            <dialog class="modal-shell call-dialog" data-call-dialog aria-labelledby="call-title">
-                <span class="section-icon"><i class="bi bi-telephone" aria-hidden="true"></i></span>
-                <h2 id="call-title">Call</h2>
-                <p data-call-status aria-live="polite"></p>
-                <div class="call-video" data-call-video hidden>
-                    <video data-remote-video autoplay playsinline aria-label="Remote camera"></video>
-                    <video data-local-video autoplay muted playsinline aria-label="Your camera preview"></video>
-                </div>
-                <audio data-call-audio autoplay></audio>
-                <div class="button-row justify-content-center">
-                    <button type="button" class="button primary" data-accept-call hidden><i class="bi bi-telephone-inbound"></i> Accept</button>
-                    <button type="button" class="button danger" data-end-call><i class="bi bi-telephone-x"></i> <span>End call</span></button>
-                </div>
-            </dialog>
-        @endif
+        <dialog class="modal-shell call-dialog" data-call-dialog aria-labelledby="call-title">
+            <span class="section-icon"><i class="bi bi-telephone" aria-hidden="true"></i></span>
+            <h2 id="call-title">Call</h2>
+            <p data-call-status aria-live="polite"></p>
+            <div class="call-video" data-call-video hidden>
+                <video data-remote-video autoplay playsinline aria-label="Remote camera"></video>
+                <video data-local-video autoplay muted playsinline aria-label="Your camera preview"></video>
+            </div>
+            <audio data-call-audio autoplay></audio>
+            <div class="button-row justify-content-center">
+                <button type="button" class="button primary" data-accept-call hidden><i class="bi bi-telephone-inbound"></i> Accept</button>
+                <button type="button" class="button danger" data-end-call><i class="bi bi-telephone-x"></i> <span>End call</span></button>
+            </div>
+        </dialog>
     @endauth
 </body>
 </html>
