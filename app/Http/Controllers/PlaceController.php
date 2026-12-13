@@ -7,9 +7,12 @@ use App\Models\PlacePhoto;
 use App\Support\Regions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use League\Flysystem\UnableToRetrieveMetadata;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class PlaceController extends Controller
@@ -117,7 +120,7 @@ class PlaceController extends Controller
     {
         abort_unless($place->canBeViewedBy($request->user()) && $photo->place_id === $place->id, 404);
 
-        return Storage::disk('local')->response($photo->path, null, [
+        return $this->mediaResponse($photo->path, [
             'Cache-Control' => $place->status === 'approved' ? 'public, max-age=3600' : 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
@@ -127,9 +130,44 @@ class PlaceController extends Controller
     {
         abort_unless($place->status === 'approved' && $place->accepts_money && $place->qr, 404);
 
-        return Storage::disk('local')->response($place->qr, null, [
+        return $this->mediaResponse($place->qr, [
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    private function mediaResponse(string $path, array $headers): StreamedResponse
+    {
+        $disk = Storage::disk('local');
+
+        try {
+            return $disk->response($path, null, $headers);
+        } catch (UnableToRetrieveMetadata $error) {
+            $absolutePath = $disk->path($path);
+            clearstatcache(true, $absolutePath);
+            error_clear_last();
+
+            $stream = @fopen($absolutePath, 'rb');
+            $openError = $stream === false ? (error_get_last()['message'] ?? null) : null;
+            $readable = false;
+            if ($stream !== false) {
+                $firstByte = @fread($stream, 1);
+                $readable = $firstByte !== false && $firstByte !== '';
+                fclose($stream);
+            }
+
+            Log::error('Helpie media storage diagnostic', [
+                'path' => $absolutePath,
+                'disk_root_exists' => is_dir($disk->path('')),
+                'parent_directory_exists' => is_dir(dirname($absolutePath)),
+                'is_file' => is_file($absolutePath),
+                'file_size' => @filesize($absolutePath),
+                'stream_opened' => $stream !== false,
+                'first_byte_read' => $readable,
+                'open_error' => $openError,
+            ]);
+
+            throw $error;
+        }
     }
 }
