@@ -178,6 +178,29 @@ class HelpieWorkflowTest extends TestCase
         $this->assertDatabaseCount('places', 1);
     }
 
+    public function test_an_uploaded_avatar_is_served_without_a_public_storage_link(): void
+    {
+        Storage::fake('public');
+        $member = User::factory()->create();
+        $image = public_path('media/logo.webp');
+
+        $this->actingAs($member)->patch(route('profile.update'), [
+            'name' => $member->name,
+            'avatar' => new UploadedFile($image, 'avatar.webp', 'image/webp', null, true),
+        ])->assertRedirect(route('profile.edit'));
+
+        $member->refresh();
+        Storage::disk('public')->assertExists($member->avatar);
+        auth()->logout();
+
+        $this->get($member->avatar_url)
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/webp')
+            ->assertStreamedContent(file_get_contents($image));
+
+        $this->get('/storage/avatars/missing.webp')->assertNotFound();
+    }
+
     public function test_only_chat_participants_can_read_or_send_messages_and_manage_appointments(): void
     {
         $this->withoutVite();

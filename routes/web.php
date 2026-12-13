@@ -15,6 +15,9 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::get('/places/{place}', [PlaceController::class, 'show'])->name('places.show');
 Route::get('/places/{place}/photos/{photo}', [PlaceController::class, 'photo'])->name('places.photo');
 Route::get('/places/{place}/donation', [PlaceController::class, 'qr'])->name('places.qr');
+Route::get('/storage/avatars/{filename}', [ProfileController::class, 'avatar'])
+    ->where('filename', '[A-Za-z0-9_-]+\.(?i:jpe?g|png|webp)')
+    ->name('profile.avatar');
 
 Auth::routes(['register' => false, 'reset' => false, 'confirm' => false]);
 

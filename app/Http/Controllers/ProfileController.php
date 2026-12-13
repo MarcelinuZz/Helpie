@@ -4,9 +4,23 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProfileController extends Controller
 {
+    public function avatar(string $filename): StreamedResponse
+    {
+        $disk = Storage::disk('public');
+        $path = 'avatars/'.$filename;
+
+        abort_unless($disk->fileExists($path), 404);
+
+        return $disk->response($path, null, [
+            'Cache-Control' => 'public, max-age=3600',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function edit(Request $request)
     {
         $user = $request->user()->load('place');
